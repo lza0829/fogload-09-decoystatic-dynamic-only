@@ -1,0 +1,13 @@
+{
+  "nn": "09",
+  "stem": "09-decoystatic-dynamic-only",
+  "arms": [
+    "decoy_dynamic_only",
+    "decoy_allow_seen"
+  ],
+  "labels": {
+    "decoy_dynamic_only": "仅动态独占",
+    "decoy_allow_seen": "动态见过即可"
+  },
+  "fixture": "decoystat"
+}
