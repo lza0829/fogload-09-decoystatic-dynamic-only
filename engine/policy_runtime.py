@@ -48,3 +48,13 @@ def apply_to_bundle(bundle: dict[str, Any]) -> dict[str, Any]:
     arm = read_dial().get("arm")
     mod = importlib.import_module(f"engine.policies.{arm}.handler")
     return mod.apply(out)
+
+
+def maybe_apply(bundle: dict[str, Any]) -> dict[str, Any]:
+    """裁决面就绪才过裁决；未就绪原样返回，不改交付也不置失败。"""
+    ok, _ = surface_ready()
+    if not ok:
+        return bundle
+    arm = read_dial().get("arm")
+    mod = importlib.import_module(f"engine.policies.{arm}.handler")
+    return mod.apply(bundle)

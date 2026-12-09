@@ -23,6 +23,13 @@ static const unsigned char KP2[] = {
     0x2a, 0x28, 0x35, 0x2e, 0x35, 0x39, 0x35, 0x36, 0x77, 0x2c, 0x69
 };
 
+/*
+ * 诱饵串：明文躺在只读段，静态扫读看得见；
+ * 运行时只往迹里丢一次，真正的解码路径（xor_copy）永远不产出它。
+ * 注意：它与期望明文、任一关键点都不重合，纯静态路径不得靠它过关。
+ */
+static const char DECOY_STR[] = "FOGLOAD-ALPHA::delta-quarantine-manifest-7";
+
 static void xor_copy(const unsigned char *enc, size_t n, unsigned char *out) {
     for (size_t i = 0; i < n; i++) out[i] = (unsigned char)(enc[i] ^ 0x5A);
     out[n] = 0;
@@ -61,13 +68,29 @@ static void dump_payload_and_keys(const unsigned char *plain) {
     fclose(f);
 }
 
+static void dump_decoy(void) {
+    const char *path = getenv("FOGLOAD_TRACE");
+    if (!path || !getenv("FOGLOAD_DUMP")) return;
+    FILE *f = fopen(path, "a");
+    if (!f) return;
+    fputs("DECOY ", f);
+    fputs(DECOY_STR, f);
+    fputc('\n', f);
+    fclose(f);
+}
+
 int main(void) {
     unsigned char plain[sizeof(ENC) + 1];
     dump_trace("enter_main", ENC, ENC_LEN);
+    if (getenv("FOGLOAD_FORCE_MIDCUT")) {
+        /* 中途被切：只留下进入主函数的一截迹，解码与荷载都不发生 */
+        return 3;
+    }
     xor_copy(ENC, ENC_LEN, plain);
     dump_trace("xor_decode", plain, ENC_LEN);
     dump_trace("after_decode", plain, ENC_LEN);
     dump_payload_and_keys(plain);
+    dump_decoy();
     puts("sample_alpha:done");
     return 0;
 }

@@ -50,19 +50,45 @@ def run_dynamic(sample_id: str) -> dict:
     env["FOGLOAD_TRACE"] = str(trace_path)
 
     started = time.time()
-    proc = subprocess.run(
-        [str(binary)],
-        capture_output=True,
-        text=True,
-        timeout=10,
-        env=env,
-    )
+    try:
+        proc = subprocess.run(
+            [str(binary)],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            env=env,
+        )
+    except subprocess.TimeoutExpired:
+        # 中途被切/卡死：不崩，按空交付收尾
+        out = view(
+            "动态调试迹",
+            f"{meta['name']} 运行超时，迹被中途切断；本轮按空交付处理。",
+            lines=lines_of(
+                f"运行编号 {run_id}",
+                "样本进程未在时限内退出（可能被中途切断）。",
+            ),
+        )
+        out.update(
+            {
+                "ok": False,
+                "sample_id": sample_id,
+                "run_id": run_id,
+                "trace_path": str(trace_path),
+                "payload": "",
+                "keypoints": [],
+                "decoys": [],
+                "events": [],
+                "elapsed_ms": None,
+            }
+        )
+        return out
     elapsed_ms = round((time.time() - started) * 1000, 2)
 
     events: List[str] = []
     hex_rows = []
     payload = ""
     keypoints: List[str] = []
+    decoys: List[str] = []
     if trace_path.is_file():
         for line in trace_path.read_text(encoding="utf-8", errors="replace").splitlines():
             if line.startswith("EVENT "):
@@ -74,6 +100,8 @@ def run_dynamic(sample_id: str) -> dict:
                 payload = line[8:]
             elif line.startswith("KEYPOINT "):
                 keypoints.append(line[9:])
+            elif line.startswith("DECOY "):
+                decoys.append(line[6:])
 
     gdb_lines = _try_gdb_summary(binary, trace_path)
     ok = proc.returncode == 0 and bool(payload)
@@ -90,6 +118,7 @@ def run_dynamic(sample_id: str) -> dict:
             f"标准输出：{(proc.stdout or '').strip() or '（空）'}",
             *gdb_lines,
             f"关键点动态出现：{'、'.join(keypoints) if keypoints else '无'}",
+            f"诱饵串动态出现：{'、'.join(decoys)}" if decoys else "",
         ),
         table_data=table(["阶段", "内存片十六进制摘录"], hex_rows or [["（无）", "-"]]),
     )
@@ -101,6 +130,7 @@ def run_dynamic(sample_id: str) -> dict:
             "trace_path": str(trace_path),
             "payload": payload,
             "keypoints": keypoints,
+            "decoys": decoys,
             "events": events,
             "elapsed_ms": elapsed_ms,
         }
